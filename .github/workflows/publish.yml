@@ -85,9 +85,14 @@ jobs:
             # on npmjs.com. Idempotent: skips if this version is already published.
             - name: Publish to npm
               run: |
+                  set -o pipefail
                   VERSION=$(node -p "require('./package.json').version")
                   if npm view "@amadeus-protocol/sdk@$VERSION" version >/dev/null 2>&1; then
                     echo "v$VERSION already on npm — skipping publish"
-                  else
-                    npm publish --provenance --access public
+                  elif ! npm publish --provenance --access public 2>&1 | tee publish.log; then
+                    # E404 here means npmjs.com has no trusted publisher matching this repo + publish.yml.
+                    if grep -q E404 publish.log; then
+                      echo "::error::npm rejected the OIDC publish. Run once as a package owner: npm trust github @amadeus-protocol/sdk --file publish.yml --repo amadeusprotocol/amadeus-typescript-sdk"
+                    fi
+                    exit 1
                   fi
