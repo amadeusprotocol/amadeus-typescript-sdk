@@ -4,6 +4,9 @@
  * A "stake" in Amadeus is a LockupVault: AMA locked for a tier duration, earning
  * `rate_bps` APY, optionally backing a validator. Yield either compounds into the
  * vault (no payout address) or is paid out to a payout address each epoch.
+ *
+ * The same store holds vesting grants (`type` = `"vest"`), released linearly per
+ * epoch from `mature_epoch` to `vest_end_epoch` via `claim`. They are not stake.
  */
 
 /** Vault tiers. `og` is the open tier (rate 0, caller-chosen lock length). */
@@ -15,6 +18,23 @@ export const LOCKUP_VAULT_TIERS: readonly LockupVaultTier[] = ['og', '3m', '6m',
 /** Type guard for a known tier key. */
 export function isLockupVaultTier(value: string): value is LockupVaultTier {
 	return (LOCKUP_VAULT_TIERS as readonly string[]).includes(value)
+}
+
+/** `type` of a vesting grant. Not a staking tier, so kept out of `LockupVaultTier`. */
+export const LOCKUP_VAULT_VEST_TYPE = 'vest'
+
+/** Every `type` the chain writes: the staking tiers plus `vest`. */
+export type LockupVaultType = LockupVaultTier | typeof LOCKUP_VAULT_VEST_TYPE
+
+/** Runtime list of every known vault `type`. */
+export const LOCKUP_VAULT_TYPES: readonly LockupVaultType[] = [
+	...LOCKUP_VAULT_TIERS,
+	LOCKUP_VAULT_VEST_TYPE
+] as const
+
+/** Type guard for a known vault `type`, `vest` included. */
+export function isLockupVaultType(value: string): value is LockupVaultType {
+	return (LOCKUP_VAULT_TYPES as readonly string[]).includes(value)
 }
 
 /**
@@ -34,6 +54,10 @@ export interface RawLockupVaultRecord {
 	validator_pending_epoch: bigint | null
 	unlock_start_epoch: bigint | null
 	unlock_at_epoch: bigint | null
+	/** Last vesting epoch; present only on vesting vaults, `null` otherwise. */
+	vest_end_epoch: bigint | null
+	/** Amount already claimed from a vesting vault (atomic); `0n` when absent. */
+	claimed: bigint
 }
 
 /**
@@ -47,8 +71,8 @@ export interface LockupVaultEntry {
 	index: number
 	/** Owner public key (Base58), or `null` when parsed from an owner-scoped query. */
 	owner: string | null
-	/** Tier string as stored on-chain. */
-	tier: LockupVaultTier | string
+	/** Tier string as stored on-chain (`vest` for a vesting grant). */
+	tier: LockupVaultType | string
 	/** Principal deposited (atomic). */
 	principalFlat: bigint
 	/** Yield compounded into the vault so far (atomic). */
@@ -59,7 +83,10 @@ export interface LockupVaultEntry {
 	rateBps: number
 	/** Epoch the vault was created. */
 	createdEpoch: number
-	/** Epoch the lock expires and `unlock` becomes callable. */
+	/**
+	 * Epoch the lock expires and `unlock` becomes callable. On a vesting vault this
+	 * is the vesting start (cliff) instead, and `unlock` is never callable.
+	 */
 	matureEpoch: number
 	/** Lock length in epochs (mature - created). */
 	lockEpochs: number
@@ -91,9 +118,23 @@ export interface LockupVaultEntry {
 	epochsUntilRelease: number | null
 	/** Estimated yield this vault earns per epoch at the current rate (atomic). */
 	epochYieldFlat: bigint
+	/** A vesting grant (`vest_end_epoch` set): released by `claim`, not staked. */
+	isVesting: boolean
+	/** Last vesting epoch, or `null` for a staking vault. */
+	vestEndEpoch: number | null
+	/** Amount already claimed (atomic); `0n` for a staking vault. */
+	claimedFlat: bigint
+	/** Amount vested by the reference epoch (atomic); `0n` for a staking vault. */
+	vestedFlat: bigint
+	/** vested - claimed, never negative (atomic); `0n` for a staking vault. */
+	claimableFlat: bigint
+	/** Still in the vault: principal + accrued - claimed (atomic). */
+	heldFlat: bigint
+	/** Vesting length rounded to whole 30-day months (0 when it unlocks in full), or `null`. */
+	vestMonths: number | null
 }
 
-/** Aggregate staking position for one account. */
+/** Aggregate staking position for one account. Vesting vaults are not counted. */
 export interface StakingSummary {
 	/** Total staked = sum of (principal + accrued) across vaults (atomic). */
 	totalStakedFlat: bigint
@@ -131,6 +172,36 @@ export interface StakingSummary {
 	nextMatureEpoch: number | null
 	/** Total staked against each backing validator (Base58 → atomic). */
 	stakeByValidator: Record<string, bigint>
+}
+
+/** Aggregate vesting grants for one account. Staking vaults are not counted. */
+export interface VestingSummary {
+	/** Granted principal across vesting vaults (atomic). */
+	grantedFlat: bigint
+	/** Still locked in the vaults = sum of held (atomic). What an explorer shows as "Locked". */
+	heldFlat: bigint
+	/** Still locked in the vaults, in AMA. */
+	held: number
+	/** Vested by the reference epoch (atomic). */
+	vestedFlat: bigint
+	/** Vested and not yet claimed (atomic). */
+	claimableFlat: bigint
+	/** Vested and not yet claimed, in AMA. */
+	claimable: number
+	/** Already claimed (atomic). */
+	claimedFlat: bigint
+	/** Already claimed, in AMA. */
+	claimed: number
+	/** Number of vesting vaults. */
+	vaultCount: number
+	/** Vaults whose vesting has not started at the reference epoch. */
+	notStartedCount: number
+	/** Vaults fully vested at the reference epoch. */
+	fullyVestedCount: number
+	/** Earliest vesting start among the vaults, or `null` when there are none. */
+	earliestStartEpoch: number | null
+	/** Latest vesting end among the vaults, or `null` when there are none. */
+	latestEndEpoch: number | null
 }
 
 /** Validator commission record (`bic:lockup_vault:validator_commission:{pk}`). */

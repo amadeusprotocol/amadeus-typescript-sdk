@@ -394,6 +394,12 @@ const currentEpoch = await sdk.staking.getCurrentEpoch()
 const position = await sdk.staking.getPosition('5Kd3N...', { currentEpoch })
 console.log(`${position.totalStaked} AMA in ${position.vaultCount} vaults`)
 console.log(`Weighted APY: ${position.weightedApyPercent}%`)
+
+// Vesting grants are kept out of the staking figures above
+if (position.vesting.vaultCount > 0) {
+	console.log(`Vesting: ${position.vesting.held} AMA locked`)
+	console.log(`Claimable now: ${position.vesting.claimable} AMA`)
+}
 ```
 
 ## Best Practices
