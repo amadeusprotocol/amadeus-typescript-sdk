@@ -12,6 +12,7 @@ import {
 	summarizeVestingVaults,
 	vestedAtEpoch
 } from '../contracts/lockup-vault'
+import { toBase58 } from '../encoding'
 import { AmadeusSDK } from '../sdk'
 import { encode } from '../serialization'
 import type { SerializableValue } from '../types'
@@ -45,6 +46,7 @@ interface VaultFields {
 	mature_epoch?: bigint
 	vest_end_epoch?: bigint
 	claimed?: bigint
+	validator?: Uint8Array
 }
 
 /** Encode a vault the way `Vault::to_term` does; vest fields only when given. */
@@ -57,7 +59,7 @@ function encodeVault(fields: VaultFields = {}): Uint8Array {
 		[enc('created_epoch'), 760n],
 		[enc('mature_epoch'), fields.mature_epoch ?? 1072n],
 		[enc('payout_address'), null],
-		[enc('validator'), null],
+		[enc('validator'), fields.validator ?? null],
 		[enc('validator_pending'), null],
 		[enc('validator_pending_epoch'), null],
 		[enc('unlock_start_epoch'), null],
@@ -166,6 +168,12 @@ describe('parseLockupVaultEntry for vesting vaults', () => {
 		expect(parseAt(VAULT_3273, 1665).claimableFlat).toBe(AMOUNT_3273)
 	})
 
+	it('rounds vestMonths to the nearest month', () => {
+		expect(
+			parseAt(vestVault({ mature_epoch: 100n, vest_end_epoch: 180n }), 50).vestMonths
+		).toBe(2)
+	})
+
 	it('keeps vestMonths 0 for unlocks-in-full only, never for a short gradual schedule', () => {
 		expect(
 			parseAt(vestVault({ mature_epoch: 100n, vest_end_epoch: 120n }), 50).vestMonths
@@ -247,6 +255,45 @@ describe('staking and vesting split', () => {
 	})
 })
 
+describe('validator stake from vesting grants', () => {
+	const validator = Uint8Array.from({ length: 48 }, (_value, offset) => offset + 1)
+	const validatorKey = toBase58(validator)
+
+	it('counts what a grant backing a validator still holds, as the node does', () => {
+		const vaults = parseLockupVaultEntries(
+			[
+				[enc('1'), encodeVault({ amount: 1_000_000_000_000n, validator })],
+				[enc('2'), vestVault({ amount: 5_000n, claimed: 1_000n, validator })]
+			],
+			{ currentEpoch: 150 }
+		)
+		const summary = summarizeLockupVaults(vaults)
+		expect(summary.stakeByValidator[validatorKey]).toBe(1_000_000_000_000n + 4_000n)
+		expect(summary.totalStakedFlat).toBe(1_000_000_000_000n)
+	})
+
+	it('keeps the validator for an account that only holds a backing grant', () => {
+		const vaults = parseLockupVaultEntries(
+			[[enc('2'), vestVault({ amount: 5_000n, validator })]],
+			{
+				currentEpoch: 150
+			}
+		)
+		const summary = summarizeLockupVaults(vaults)
+		expect(summary.vaultCount).toBe(0)
+		expect(summary.stakeByValidator).toEqual({ [validatorKey]: 5_000n })
+	})
+})
+
+describe('reference epoch', () => {
+	it('fails loudly on a non-finite epoch instead of dropping every grant', () => {
+		const entries = [[enc('859'), VAULT_859]] as const
+		expect(() => parseLockupVaultEntries(entries, { currentEpoch: Number.NaN })).toThrow(
+			RangeError
+		)
+	})
+})
+
 describe('summarizeVestingVaults', () => {
 	it('sums vested, claimed and claimable mid-schedule', () => {
 		const vaults = parseLockupVaultEntries(
@@ -260,12 +307,45 @@ describe('summarizeVestingVaults', () => {
 		const vesting = summarizeVestingVaults(vaults)
 		expect(vesting.vestedFlat).toBe(500n + 2_000n)
 		expect(vesting.claimedFlat).toBe(100n)
+		expect(vesting.claimed).toBe(0.0000001)
 		expect(vesting.claimableFlat).toBe(400n + 2_000n)
 		expect(vesting.heldFlat).toBe(900n + 2_000n + 400n)
+		expect(vesting.lockedFlat).toBe(500n + 400n)
 		expect(vesting.notStartedCount).toBe(1)
 		expect(vesting.fullyVestedCount).toBe(1)
 		expect(vesting.earliestStartEpoch).toBe(50)
 		expect(vesting.latestEndEpoch).toBe(300)
+	})
+
+	it('counts a fully vested, partly claimed grant as fully vested', () => {
+		const vesting = summarizeVestingVaults(
+			parseLockupVaultEntries([[enc('1'), vestVault({ amount: 1_000n, claimed: 400n })]], {
+				currentEpoch: 250
+			})
+		)
+		expect(vesting.fullyVestedCount).toBe(1)
+		expect(vesting.claimableFlat).toBe(600n)
+		expect(vesting.lockedFlat).toBe(0n)
+	})
+
+	it('counts a gradual grant as started from its first epoch', () => {
+		const vesting = summarizeVestingVaults(
+			parseLockupVaultEntries([[enc('1'), vestVault({ amount: 1_000n })]], {
+				currentEpoch: 100
+			})
+		)
+		expect(vesting.vestedFlat).toBe(0n)
+		expect(vesting.notStartedCount).toBe(0)
+	})
+
+	it('splits a real grant into locked and claimable without counting either twice', () => {
+		const vesting = summarizeVestingVaults(
+			parseLockupVaultEntries([[enc('859'), VAULT_859]], { currentEpoch: 2000 })
+		)
+		const vestedFlat = (AMOUNT_859 * BigInt(2000 - 1665)) / BigInt(4154 - 1665)
+		expect(vesting.claimableFlat).toBe(vestedFlat)
+		expect(vesting.lockedFlat).toBe(AMOUNT_859 - vestedFlat)
+		expect(vesting.lockedFlat + vesting.claimableFlat).toBe(vesting.heldFlat)
 	})
 
 	it('returns a zeroed summary when there are no vesting vaults', () => {

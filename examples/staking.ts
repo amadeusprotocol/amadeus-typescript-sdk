@@ -61,7 +61,7 @@ async function stakingExamples() {
 	console.log('Next maturity epoch:', position.nextMatureEpoch ?? '—')
 
 	if (position.vesting.vaultCount > 0) {
-		console.log('Vesting locked: ', ama(position.vesting.held))
+		console.log('Vesting locked: ', ama(position.vesting.locked))
 		console.log('  claimable:    ', ama(position.vesting.claimable))
 		for (const vault of position.vestingVaults) {
 			const schedule = vault.vestMonths
@@ -123,7 +123,7 @@ async function stakingExamples() {
 	const chainVesting = summarizeVestingVaults(allVaults)
 	const { stats } = await sdk.chain.getStats()
 
-	console.log('Vaults on chain:  ', chainTotal.vaultCount)
+	console.log('Stake vaults:     ', chainTotal.vaultCount)
 	console.log('Total staked:     ', ama(chainTotal.totalStaked))
 	console.log('Vesting grants:   ', chainVesting.vaultCount, ama(chainVesting.held))
 	console.log('Node total_locked:', stats.total_locked ? ama(stats.total_locked) : '—')

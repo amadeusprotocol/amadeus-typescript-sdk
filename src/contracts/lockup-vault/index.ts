@@ -4,8 +4,7 @@
  * Not to be confused with `contracts/lockup` (`bic:lockup:vault:`, the vesting
  * lockup) or `contracts/lockup-prime` (`bic:lockup_prime:vault:`, points-based
  * locking). This module covers `bic:lockup_vault:`, where AMA is staked to back
- * a validator and earn a locked-in APY, and where vesting grants (`type` =
- * `"vest"`) are held until claimed.
+ * a validator and earn a locked-in APY. It also holds vesting grants (`vest`).
  *
  * @example Read an account's staking position
  * ```ts

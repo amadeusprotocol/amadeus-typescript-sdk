@@ -4,9 +4,7 @@
  * A "stake" in Amadeus is a LockupVault: AMA locked for a tier duration, earning
  * `rate_bps` APY, optionally backing a validator. Yield either compounds into the
  * vault (no payout address) or is paid out to a payout address each epoch.
- *
- * The same store holds vesting grants (`type` = `"vest"`), released linearly per
- * epoch from `mature_epoch` to `vest_end_epoch` via `claim`. They are not stake.
+ * The same store holds vesting grants (`type` = `"vest"`), which are not stake.
  */
 
 /** Vault tiers. `og` is the open tier (rate 0, caller-chosen lock length). */
@@ -170,7 +168,7 @@ export interface StakingSummary {
 	annualYield: number
 	/** Earliest maturity epoch among still-locked vaults, or `null`. */
 	nextMatureEpoch: number | null
-	/** Total staked against each backing validator (Base58 → atomic). Excludes vesting vaults. */
+	/** Stake behind each validator (Base58 → atomic), vesting grants that back one included. */
 	stakeByValidator: Record<string, bigint>
 }
 
@@ -178,10 +176,14 @@ export interface StakingSummary {
 export interface VestingSummary {
 	/** Granted principal across vesting vaults (atomic). */
 	grantedFlat: bigint
-	/** Still locked in the vaults = sum of held (atomic). What an explorer shows as "Locked". */
+	/** Still in the vaults = locked + claimable (atomic). */
 	heldFlat: bigint
-	/** Still locked in the vaults, in AMA. */
+	/** Still in the vaults, in AMA. */
 	held: number
+	/** Not vested yet = held - claimable (atomic). What an explorer shows as "Locked". */
+	lockedFlat: bigint
+	/** Not vested yet, in AMA. */
+	locked: number
 	/** Vested by the reference epoch (atomic). */
 	vestedFlat: bigint
 	/** Vested and not yet claimed (atomic). */

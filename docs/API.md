@@ -465,10 +465,11 @@ position was resolved against.
 
 Vesting grants (`type` `"vest"`) share the `LockupVault` store but are not stake: they are left out
 of `vaults` and every staking figure above. Up to 1.9.0 they were counted as 0% stake, inflating
-`totalStaked` and `vaultCount` and pulling `weightedApyBps` down. `vesting` has `heldFlat` / `held`
-(still locked), `claimableFlat` / `claimable`, `claimedFlat` / `claimed`, `vestedFlat`,
-`grantedFlat`, `vaultCount`, `notStartedCount`, `fullyVestedCount`, `earliestStartEpoch` and
-`latestEndEpoch`.
+`totalStaked` and `vaultCount` and pulling `weightedApyBps` down. A grant that backs a validator
+still counts in `stakeByValidator`, as it does for the node. `vesting` has `lockedFlat` / `locked`
+(not vested yet), `claimableFlat` / `claimable`, `heldFlat` / `held` (locked + claimable),
+`claimedFlat` / `claimed`, `vestedFlat`, `grantedFlat`, `vaultCount`, `notStartedCount`,
+`fullyVestedCount`, `earliestStartEpoch` and `latestEndEpoch`.
 
 #### `getVaults(publicKey, options?): Promise<LockupVaultEntry[]>`
 

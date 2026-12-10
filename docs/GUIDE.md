@@ -397,7 +397,7 @@ console.log(`Weighted APY: ${position.weightedApyPercent}%`)
 
 // Vesting grants are kept out of the staking figures above
 if (position.vesting.vaultCount > 0) {
-	console.log(`Vesting: ${position.vesting.held} AMA locked`)
+	console.log(`Vesting: ${position.vesting.locked} AMA locked`)
 	console.log(`Claimable now: ${position.vesting.claimable} AMA`)
 }
 ```

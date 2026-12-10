@@ -229,6 +229,10 @@ export function parseLockupVaultEntries(
 	options: ParseLockupVaultOptions,
 	owner?: string | null
 ): LockupVaultEntry[] {
+	// Checked here, not per entry: the skip below would silently drop every vesting grant.
+	if (!Number.isFinite(options.currentEpoch)) {
+		throw new RangeError(`currentEpoch must be a finite number, got ${options.currentEpoch}`)
+	}
 	const vaults: LockupVaultEntry[] = []
 	for (const entry of entries) {
 		try {

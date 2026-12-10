@@ -34,6 +34,8 @@ const EMPTY_VESTING_SUMMARY: VestingSummary = {
 	grantedFlat: 0n,
 	heldFlat: 0n,
 	held: 0,
+	lockedFlat: 0n,
+	locked: 0,
 	vestedFlat: 0n,
 	claimableFlat: 0n,
 	claimable: 0,
@@ -70,7 +72,7 @@ function maxEpoch(current: number | null, candidate: number): number {
  * @example
  * ```ts
  * const vesting = summarizeVestingVaults(vaults)
- * console.log(`Locked ${vesting.held} AMA, claimable now ${vesting.claimable} AMA`)
+ * console.log(`Locked ${vesting.locked} AMA, claimable now ${vesting.claimable} AMA`)
  * ```
  */
 export function summarizeVestingVaults(vaults: readonly LockupVaultEntry[]): VestingSummary {
@@ -79,6 +81,7 @@ export function summarizeVestingVaults(vaults: readonly LockupVaultEntry[]): Ves
 			...summary,
 			grantedFlat: summary.grantedFlat + vault.principalFlat,
 			heldFlat: summary.heldFlat + vault.heldFlat,
+			lockedFlat: summary.lockedFlat + vault.heldFlat - vault.claimableFlat,
 			vestedFlat: summary.vestedFlat + vault.vestedFlat,
 			claimableFlat: summary.claimableFlat + vault.claimableFlat,
 			claimedFlat: summary.claimedFlat + vault.claimedFlat,
@@ -95,6 +98,7 @@ export function summarizeVestingVaults(vaults: readonly LockupVaultEntry[]): Ves
 	return {
 		...totals,
 		held: flatToAma(totals.heldFlat),
+		locked: flatToAma(totals.lockedFlat),
 		claimable: flatToAma(totals.claimableFlat),
 		claimed: flatToAma(totals.claimedFlat)
 	}

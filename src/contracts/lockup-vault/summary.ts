@@ -5,10 +5,7 @@
  * open vault. Matured and unlocking vaults still count: the chain only stops
  * counting a vault once its unlock window elapses and the funds are credited
  * back to the owner (`close_matured_and_sum_stakes`), and until then they keep
- * backing their validator and earning yield.
- *
- * Vesting grants share the store but earn nothing, so they are left out here (even the
- * rare one backing a validator) and rolled up by `summarizeVestingVaults`.
+ * backing their validator and earning yield. Vesting grants count only in `stakeByValidator`.
  */
 
 import { APY_EPOCH_DENOM, BPS_DENOM, EPOCHS_PER_YEAR } from './constants'
@@ -55,8 +52,8 @@ const EMPTY_SUMMARY: StakingSummary = {
 /**
  * Roll a list of vaults up into one staking position.
  *
- * Vesting vaults (`isVesting`) are skipped in every total, count and the weighted APY.
- * Up to 1.9.0 they were counted, inflating "staked" and dragging the APY toward 0%.
+ * Vesting vaults (`isVesting`) are left out of every figure except `stakeByValidator`,
+ * where the node counts a grant that backs a validator.
  *
  * @param vaults - Parsed vaults, typically all vaults owned by one account
  * @returns Totals, counts, stake-weighted APY, and per-validator stake
@@ -68,8 +65,18 @@ const EMPTY_SUMMARY: StakingSummary = {
  * ```
  */
 export function summarizeLockupVaults(vaults: readonly LockupVaultEntry[]): StakingSummary {
+	const stakeByValidator = vaults.reduce<Record<string, bigint>>(
+		(byValidator, vault) =>
+			vault.validator
+				? {
+						...byValidator,
+						[vault.validator]: (byValidator[vault.validator] ?? 0n) + vault.heldFlat
+					}
+				: byValidator,
+		{}
+	)
 	const stakeVaults = vaults.filter((vault) => !vault.isVesting)
-	if (stakeVaults.length === 0) return { ...EMPTY_SUMMARY, stakeByValidator: {} }
+	if (stakeVaults.length === 0) return { ...EMPTY_SUMMARY, stakeByValidator }
 
 	let totalStakedFlat = 0n
 	let totalPrincipalFlat = 0n
@@ -82,7 +89,6 @@ export function summarizeLockupVaults(vaults: readonly LockupVaultEntry[]): Stak
 	let unlockingCount = 0
 	let releasableCount = 0
 	let nextMatureEpoch: number | null = null
-	const stakeByValidator: Record<string, bigint> = {}
 
 	for (const vault of stakeVaults) {
 		totalStakedFlat += vault.totalFlat
@@ -100,11 +106,6 @@ export function summarizeLockupVaults(vaults: readonly LockupVaultEntry[]): Stak
 			if (nextMatureEpoch === null || vault.matureEpoch < nextMatureEpoch) {
 				nextMatureEpoch = vault.matureEpoch
 			}
-		}
-
-		if (vault.validator) {
-			stakeByValidator[vault.validator] =
-				(stakeByValidator[vault.validator] ?? 0n) + vault.totalFlat
 		}
 	}
 

@@ -543,7 +543,7 @@ for (const vault of position.vaults) {
 }
 
 // Vesting grants (type "vest") live in the same store but are not stake
-console.log(position.vesting.held) // still locked, what an explorer shows as "Locked"
+console.log(position.vesting.locked) // not vested yet, what an explorer shows as "Locked"
 console.log(position.vesting.claimable) // vested and not yet claimed
 for (const vault of position.vestingVaults) {
 	console.log(vault.index, flatToAma(vault.heldFlat), vault.vestMonths, vault.vestEndEpoch)
@@ -563,10 +563,11 @@ for (const vault of position.vestingVaults) {
 and `extend_lock` reject it. Each parsed vault carries `isVesting`, `vestEndEpoch`, `vestedFlat`,
 `claimableFlat`, `claimedFlat`, `heldFlat` and `vestMonths`, resolved against the reference epoch.
 `summarizeLockupVaults()` leaves vesting vaults out of every staking figure (total staked, vault
-count, lifecycle counts, weighted APY); up to 1.9.0 it counted them as 0% stake.
-`summarizeVestingVaults()` rolls them up instead: `heldFlat`, `claimableFlat`, `claimedFlat`, counts,
-`earliestStartEpoch` and `latestEndEpoch`. `vestedAtEpoch(amount, start, end, epoch)` is the node's
-vesting formula.
+count, lifecycle counts, weighted APY); up to 1.9.0 it counted them as 0% stake. A grant that backs a
+validator still counts in `stakeByValidator`, as it does for the node.
+`summarizeVestingVaults()` rolls them up instead: `lockedFlat` (not vested yet), `claimableFlat`,
+`heldFlat` (locked + claimable), `claimedFlat`, counts, `earliestStartEpoch` and `latestEndEpoch`.
+`vestedAtEpoch(amount, start, end, epoch)` is the node's vesting formula.
 
 Pass `{ currentEpoch }` across several calls so they resolve against one epoch and skip the extra
 round trip. Amounts ending in `Flat` are atomic `bigint`s, because real positions exceed `2^53`
