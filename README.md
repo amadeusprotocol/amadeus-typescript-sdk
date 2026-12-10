@@ -29,6 +29,12 @@ bun add @amadeus-protocol/sdk
 
 ## What's New
 
+### 1.10.0
+
+- **Vesting grants**: LockupVault vaults of type `vest` are parsed with their schedule
+  (`vestedFlat`, `claimableFlat`), totalled by `summarizeVestingVaults()`, and kept out
+  of the staking totals from `summarizeLockupVaults()` / `getPosition()`
+
 ### 1.9.0
 
 - **Exact on-chain amounts**: transfer and lock builders convert with the new
