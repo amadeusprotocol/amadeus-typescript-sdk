@@ -27,6 +27,9 @@ export const EPOCHS_PER_DAY = BLOCKS_PER_DAY / EPOCH_INTERVAL
 /** Days per month used by the lock schedule. */
 export const DAYS_PER_MONTH = 30
 
+/** Epochs per 30-day month — 51.84. For display; the node counts whole epochs. */
+export const EPOCHS_PER_MONTH = EPOCHS_PER_DAY * DAYS_PER_MONTH
+
 /** Minimum amount to open a vault: 1,000 AMA (atomic). */
 export const MIN_VAULT_AMOUNT_FLAT = 1_000n * 1_000_000_000n
 
@@ -86,4 +89,9 @@ export function epochFromHeight(height: number): number {
 /** Approximate days for a span of epochs. */
 export function epochsToDays(epochs: number): number {
 	return epochs / EPOCHS_PER_DAY
+}
+
+/** Approximate 30-day months for a span of epochs (unrounded). */
+export function epochsToMonths(epochs: number): number {
+	return epochs / EPOCHS_PER_MONTH
 }

@@ -14,13 +14,15 @@ import {
 	epochFromHeight,
 	parseLockupVaultEntries,
 	parseValidatorCommissions,
-	summarizeLockupVaults
+	summarizeLockupVaults,
+	summarizeVestingVaults
 } from '../contracts/lockup-vault'
 import type {
 	LockupVaultEntry,
 	PublicKeyInput,
 	StakingSummary,
-	ValidatorCommission
+	ValidatorCommission,
+	VestingSummary
 } from '../contracts/lockup-vault'
 import { ChainAPI } from './chain'
 import { ContractAPI } from './contract'
@@ -35,10 +37,17 @@ export interface StakingQueryOptions {
 	currentEpoch?: number
 }
 
-/** An account's staking position: the vaults plus their rolled-up totals. */
+/**
+ * An account's staking position: the staking vaults plus their rolled-up totals,
+ * and its vesting grants kept apart in `vestingVaults` / `vesting`.
+ */
 export interface StakingPosition extends StakingSummary {
-	/** Every open vault owned by the account, ordered by index. */
+	/** Every open staking vault owned by the account, ordered by index. Excludes vesting grants. */
 	vaults: LockupVaultEntry[]
+	/** Every vesting grant owned by the account, ordered by index. */
+	vestingVaults: LockupVaultEntry[]
+	/** Rolled-up vesting grants: locked, claimable, schedule bounds. */
+	vesting: VestingSummary
 	/** Epoch the position was resolved against. */
 	epoch: number
 }
@@ -67,7 +76,7 @@ export class StakingAPI {
 	}
 
 	/**
-	 * Get every vault owned by an account.
+	 * Get every vault owned by an account, vesting grants included (`isVesting`).
 	 *
 	 * @param publicKey - Account public key (Base58 or raw 48 bytes)
 	 * @param options - Optional reference epoch
@@ -92,7 +101,8 @@ export class StakingAPI {
 	 * Get an account's staking position: its vaults plus the rolled-up totals.
 	 *
 	 * `totalStaked` is the number to show as "staked" — principal plus the yield
-	 * already compounded into the vaults.
+	 * already compounded into the vaults. Vesting grants come from the same read
+	 * but are kept out of every staking figure; see `vesting` and `vestingVaults`.
 	 *
 	 * @param publicKey - Account public key (Base58 or raw 48 bytes)
 	 * @param options - Optional reference epoch
@@ -108,8 +118,15 @@ export class StakingAPI {
 		options?: StakingQueryOptions
 	): Promise<StakingPosition> {
 		const currentEpoch = await this.resolveEpoch(options)
-		const vaults = await this.getVaults(publicKey, { currentEpoch })
-		return { ...summarizeLockupVaults(vaults), vaults, epoch: currentEpoch }
+		const allVaults = await this.getVaults(publicKey, { currentEpoch })
+		const vestingVaults = allVaults.filter((vault) => vault.isVesting)
+		return {
+			...summarizeLockupVaults(allVaults),
+			vaults: allVaults.filter((vault) => !vault.isVesting),
+			vestingVaults,
+			vesting: summarizeVestingVaults(vestingVaults),
+			epoch: currentEpoch
+		}
 	}
 
 	/**

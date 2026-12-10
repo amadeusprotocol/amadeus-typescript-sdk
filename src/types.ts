@@ -609,7 +609,7 @@ export interface ChainStats {
 	segment_vr_hash: string
 	/** Total supply emitted so far (AMA float) */
 	total_supply?: number
-	/** AMA locked in LockupVault stakes (AMA float) */
+	/** AMA held in LockupVault: stakes plus vesting grants (AMA float) */
 	total_locked?: number
 	/** Height the supply figures were computed at */
 	supply_computed_at_height?: number

@@ -7,7 +7,7 @@
  * Run with: npx tsx examples/staking.ts [publicKey]
  */
 
-import { AmadeusSDK, flatToAma, summarizeLockupVaults } from '../src/index'
+import { AmadeusSDK, flatToAma, summarizeLockupVaults, summarizeVestingVaults } from '../src/index'
 
 const ama = (value: number) => `${value.toLocaleString('en-US', { maximumFractionDigits: 4 })} AMA`
 
@@ -34,7 +34,7 @@ async function stakingExamples() {
 		const allVaults = await sdk.staking.getAllVaults({ currentEpoch })
 		const byOwner = new Map<string, bigint>()
 		for (const vault of allVaults) {
-			if (!vault.owner) continue
+			if (!vault.owner || vault.isVesting) continue
 			byOwner.set(vault.owner, (byOwner.get(vault.owner) ?? 0n) + vault.totalFlat)
 		}
 		publicKey = [...byOwner.entries()].sort((a, b) => (b[1] > a[1] ? 1 : -1))[0]![0]
@@ -59,6 +59,17 @@ async function stakingExamples() {
 	)
 	console.log('Est. annual yield:', ama(position.annualYield))
 	console.log('Next maturity epoch:', position.nextMatureEpoch ?? '—')
+
+	if (position.vesting.vaultCount > 0) {
+		console.log('Vesting locked: ', ama(position.vesting.locked))
+		console.log('  claimable:    ', ama(position.vesting.claimable))
+		for (const vault of position.vestingVaults) {
+			const schedule = vault.vestMonths
+				? `released over ${vault.vestMonths} months`
+				: 'unlocks in full'
+			console.log(`  #${vault.index} ${ama(flatToAma(vault.heldFlat))} · ${schedule}`)
+		}
+	}
 
 	// ========================================================================
 	// Per-vault detail
@@ -109,10 +120,12 @@ async function stakingExamples() {
 
 	const allVaults = await sdk.staking.getAllVaults({ currentEpoch })
 	const chainTotal = summarizeLockupVaults(allVaults)
+	const chainVesting = summarizeVestingVaults(allVaults)
 	const { stats } = await sdk.chain.getStats()
 
-	console.log('Vaults on chain:  ', chainTotal.vaultCount)
+	console.log('Stake vaults:     ', chainTotal.vaultCount)
 	console.log('Total staked:     ', ama(chainTotal.totalStaked))
+	console.log('Vesting grants:   ', chainVesting.vaultCount, ama(chainVesting.held))
 	console.log('Node total_locked:', stats.total_locked ? ama(stats.total_locked) : '—')
 	console.log('Validators backed:', Object.keys(chainTotal.stakeByValidator).length)
 }

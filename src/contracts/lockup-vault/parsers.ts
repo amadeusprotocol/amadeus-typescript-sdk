@@ -11,17 +11,12 @@ import { toBase58 } from '../../encoding'
 import { decode } from '../../serialization'
 import type { DecodedValue } from '../../types'
 
-import {
-	APY_EPOCH_DENOM,
-	DAYS_PER_MONTH,
-	EPOCHS_PER_DAY,
-	LOCKUP_VAULT_KEY_PREFIX
-} from './constants'
+import { APY_EPOCH_DENOM, EPOCHS_PER_MONTH, LOCKUP_VAULT_KEY_PREFIX } from './constants'
 import type { LockupVaultEntry, RawLockupVaultRecord, ValidatorCommission } from './types'
+import { vestedAtEpoch } from './vesting'
 
 const COLON = 0x3a
 const PUBLIC_KEY_LENGTH = 48
-const EPOCHS_PER_MONTH = EPOCHS_PER_DAY * DAYS_PER_MONTH
 
 /** A `[key, value]` pair as returned by a contract prefix query. */
 export type ContractStateEntry = readonly [Uint8Array, Uint8Array]
@@ -92,7 +87,9 @@ export function decodeLockupVaultRecord(value: Uint8Array): RawLockupVaultRecord
 		validator_pending: asOptionalBytes(fields.get('validator_pending')),
 		validator_pending_epoch: asOptionalBigInt(fields.get('validator_pending_epoch')),
 		unlock_start_epoch: asOptionalBigInt(fields.get('unlock_start_epoch')),
-		unlock_at_epoch: asOptionalBigInt(fields.get('unlock_at_epoch'))
+		unlock_at_epoch: asOptionalBigInt(fields.get('unlock_at_epoch')),
+		vest_end_epoch: asOptionalBigInt(fields.get('vest_end_epoch')),
+		claimed: asOptionalBigInt(fields.get('claimed')) ?? 0n
 	}
 }
 
@@ -128,6 +125,13 @@ export function splitLockupVaultKey(key: Uint8Array): { owner: string | null; in
 export function estimateEpochYieldFlat(totalFlat: bigint, rateBps: number): bigint {
 	if (totalFlat <= 0n || rateBps <= 0) return 0n
 	return (totalFlat * BigInt(rateBps)) / APY_EPOCH_DENOM
+}
+
+// At least 1 for any gradual schedule, so 0 always means "unlocks in full".
+function vestMonthsFor(startEpoch: number, endEpoch: number | null): number | null {
+	if (endEpoch === null) return null
+	if (endEpoch <= startEpoch) return 0
+	return Math.max(1, Math.round((endEpoch - startEpoch) / EPOCHS_PER_MONTH))
 }
 
 /**
@@ -167,6 +171,13 @@ export function parseLockupVaultEntry(
 		record.unlock_start_epoch === null ? null : Number(record.unlock_start_epoch)
 	const unlockAtEpoch = record.unlock_at_epoch === null ? null : Number(record.unlock_at_epoch)
 
+	const vestEndEpoch = record.vest_end_epoch === null ? null : Number(record.vest_end_epoch)
+	const vestedFlat =
+		vestEndEpoch === null
+			? 0n
+			: vestedAtEpoch(principalFlat, matureEpoch, vestEndEpoch, currentEpoch)
+	const claimableFlat = vestedFlat > record.claimed ? vestedFlat - record.claimed : 0n
+
 	return {
 		index,
 		owner: keyOwner ?? owner ?? null,
@@ -192,7 +203,14 @@ export function parseLockupVaultEntry(
 		epochsUntilMature: Math.max(0, matureEpoch - currentEpoch),
 		epochsUntilRelease:
 			unlockAtEpoch === null ? null : Math.max(0, unlockAtEpoch - currentEpoch),
-		epochYieldFlat: estimateEpochYieldFlat(totalFlat, rateBps)
+		epochYieldFlat: estimateEpochYieldFlat(totalFlat, rateBps),
+		isVesting: vestEndEpoch !== null,
+		vestEndEpoch,
+		claimedFlat: record.claimed,
+		vestedFlat,
+		claimableFlat,
+		heldFlat: totalFlat - record.claimed,
+		vestMonths: vestMonthsFor(matureEpoch, vestEndEpoch)
 	}
 }
 
@@ -211,6 +229,10 @@ export function parseLockupVaultEntries(
 	options: ParseLockupVaultOptions,
 	owner?: string | null
 ): LockupVaultEntry[] {
+	// Checked here, not per entry: the skip below would silently drop every vesting grant.
+	if (!Number.isFinite(options.currentEpoch)) {
+		throw new RangeError(`currentEpoch must be a finite number, got ${options.currentEpoch}`)
+	}
 	const vaults: LockupVaultEntry[] = []
 	for (const entry of entries) {
 		try {

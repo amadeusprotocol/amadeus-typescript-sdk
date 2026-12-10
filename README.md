@@ -541,13 +541,33 @@ console.log(position.vaultCount, position.nextMatureEpoch)
 for (const vault of position.vaults) {
 	console.log(vault.index, vault.tier, flatToAma(vault.totalFlat), vault.validator)
 }
+
+// Vesting grants (type "vest") live in the same store but are not stake
+console.log(position.vesting.locked) // not vested yet, what an explorer shows as "Locked"
+console.log(position.vesting.claimable) // vested and not yet claimed
+for (const vault of position.vestingVaults) {
+	console.log(vault.index, flatToAma(vault.heldFlat), vault.vestMonths, vault.vestEndEpoch)
+}
 ```
 
-- `sdk.staking.getPosition(publicKey, options?)`: vaults plus rolled-up totals
-- `sdk.staking.getVaults(publicKey, options?)`: just the vaults
+- `sdk.staking.getPosition(publicKey, options?)`: staking vaults plus rolled-up totals, and the
+  vesting grants apart in `vestingVaults` / `vesting`
+- `sdk.staking.getVaults(publicKey, options?)`: every vault, vesting grants included (`isVesting`)
 - `sdk.staking.getAllVaults(options?)`: every vault on the chain (explorer-style views)
 - `sdk.staking.getValidatorCommissions(options?)`: commission per validator, epoch-resolved
 - `sdk.staking.getCurrentEpoch()`: epoch from the chain height
+
+**Vesting grants.** `LockupVault` also holds vesting grants: a vault with `type` `"vest"` and a
+`vest_end_epoch`. Its amount is released linearly per epoch from `matureEpoch` (the start) to
+`vestEndEpoch`, and the owner withdraws what has vested with `LockupVault.claim(index)`; `unlock`
+and `extend_lock` reject it. Each parsed vault carries `isVesting`, `vestEndEpoch`, `vestedFlat`,
+`claimableFlat`, `claimedFlat`, `heldFlat` and `vestMonths`, resolved against the reference epoch.
+`summarizeLockupVaults()` leaves vesting vaults out of every staking figure (total staked, vault
+count, lifecycle counts, weighted APY); up to 1.9.0 it counted them as 0% stake. A grant that backs a
+validator still counts in `stakeByValidator`, as it does for the node.
+`summarizeVestingVaults()` rolls them up instead: `lockedFlat` (not vested yet), `claimableFlat`,
+`heldFlat` (locked + claimable), `claimedFlat`, counts, `earliestStartEpoch` and `latestEndEpoch`.
+`vestedAtEpoch(amount, start, end, epoch)` is the node's vesting formula.
 
 Pass `{ currentEpoch }` across several calls so they resolve against one epoch and skip the extra
 round trip. Amounts ending in `Flat` are atomic `bigint`s, because real positions exceed `2^53`
@@ -555,8 +575,8 @@ atomic units: convert them with `flatToAma()`, not `Number(...) / 1e9` or `fromA
 
 The building blocks are exported for callers that own their HTTP layer:
 `buildOwnerVaultsKeyPrefix`, `readAllPrefixPages`, `prefixPagePath`, `decodeContractStatePage`,
-`decodeContractState`, `parseLockupVaultEntries`, `summarizeLockupVaults`, `epochFromHeight`,
-`flatToAma`.
+`decodeContractState`, `parseLockupVaultEntries`, `summarizeLockupVaults`,
+`summarizeVestingVaults`, `epochFromHeight`, `flatToAma`.
 
 ### Serialization
 
@@ -861,7 +881,8 @@ Builders that return a `ContractCall` (`{ contract, method, args }`):
 
 - `sdk.staking.getPosition`, `getVaults`, `getAllVaults`, `getValidatorCommissions`, `getCurrentEpoch`
 - Key builders: `buildOwnerVaultsKeyPrefix(publicKey)`, `buildAllVaultsKeyPrefix()`, `buildVaultKey(publicKey, index)`, `buildAllValidatorCommissionsKeyPrefix()`
-- Parsers: `parseLockupVaultEntries`, `parseValidatorCommissions`, `summarizeLockupVaults`
+- Parsers: `parseLockupVaultEntries`, `parseValidatorCommissions`, `summarizeLockupVaults` (staking vaults only), `summarizeVestingVaults` (vesting grants only)
+- Vesting: `vestedAtEpoch(amount, start, end, epoch)`, `LOCKUP_VAULT_VEST_TYPE` (`vest`), `LOCKUP_VAULT_TYPES` / `isLockupVaultType` (tiers plus `vest`), `epochsToMonths`, `EPOCHS_PER_MONTH` (51.84)
 - Helpers and constants: `flatToAma`, `epochFromHeight`, `EPOCH_INTERVAL` (100,000 blocks), `MIN_VAULT_AMOUNT_FLAT` (1,000 AMA), `VALIDATOR_MIN_STAKE_FLAT` (1,000,000 AMA), `UNLOCK_PERIOD_EPOCHS` (37 epochs, 21 days), `LOCKUP_VAULT_TIERS` (`og`, `3m`, `6m`, `12m`)
 
 ### Validation, Formatting, Explorer and Errors

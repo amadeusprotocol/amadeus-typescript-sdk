@@ -456,18 +456,30 @@ Reads `LockupVault` staking positions (`bic:lockup_vault:`). Not to be confused 
 
 #### `getPosition(publicKey: string | Uint8Array, options?: StakingQueryOptions): Promise<StakingPosition>`
 
-The account's vaults plus the rolled-up `StakingSummary`: `totalStaked`, `totalPrincipal`,
+The account's staking vaults plus the rolled-up `StakingSummary`: `totalStaked`, `totalPrincipal`,
 `totalAccrued` (AMA numbers, with `*Flat` bigint twins), `vaultCount`, `lockedCount`,
 `maturedCount`, `unlockingCount`, `releasableCount`, `weightedApyBps`, `weightedApyPercent`,
 `epochYieldFlat`, `annualYieldFlat`, `annualYield`, `nextMatureEpoch` and `stakeByValidator`.
-Also `vaults` and the `epoch` the position was resolved against.
+Also `vaults` (staking only), `vestingVaults`, `vesting` (a `VestingSummary`) and the `epoch` the
+position was resolved against.
+
+Vesting grants (`type` `"vest"`) share the `LockupVault` store but are not stake: they are left out
+of `vaults` and every staking figure above. Up to 1.9.0 they were counted as 0% stake, inflating
+`totalStaked` and `vaultCount` and pulling `weightedApyBps` down. A grant that backs a validator
+still counts in `stakeByValidator`, as it does for the node. `vesting` has `lockedFlat` / `locked`
+(not vested yet), `claimableFlat` / `claimable`, `heldFlat` / `held` (locked + claimable),
+`claimedFlat` / `claimed`, `vestedFlat`, `grantedFlat`, `vaultCount`, `notStartedCount`,
+`fullyVestedCount`, `earliestStartEpoch` and `latestEndEpoch`.
 
 #### `getVaults(publicKey, options?): Promise<LockupVaultEntry[]>`
 
 The account's vaults, ordered by index. Each has `index`, `tier`, `principalFlat`,
 `accruedFlat`, `totalFlat`, `rateBps`, `createdEpoch`, `matureEpoch`, `validator`,
 `pendingValidator`, `isMatured`, `isUnlocking`, `isReleasable`, `epochsUntilMature`,
-`epochsUntilRelease` and more.
+`epochsUntilRelease` and more. Vesting grants are included, with `isVesting`, `vestEndEpoch`,
+`vestedFlat`, `claimableFlat`, `claimedFlat`, `heldFlat` and `vestMonths`; on them `matureEpoch` is
+the vesting start. Vesting is linear per epoch (`vestedAtEpoch`), withdrawn with
+`LockupVault.claim(index)`; `unlock` and `extend_lock` reject a vesting vault.
 
 #### `getAllVaults(options?): Promise<LockupVaultEntry[]>`
 
@@ -908,4 +920,6 @@ for its size, execution and new state out of it, and gets the unused part refund
 costs a fraction of 0.01 AMA.
 
 Staking constants (`EPOCH_INTERVAL`, `MIN_VAULT_AMOUNT_FLAT`, `VALIDATOR_MIN_STAKE_FLAT`,
-`UNLOCK_PERIOD_EPOCHS`, `LOCKUP_VAULT_TIERS`, ...) are exported alongside the staking helpers.
+`UNLOCK_PERIOD_EPOCHS`, `LOCKUP_VAULT_TIERS`, `LOCKUP_VAULT_TYPES`, `EPOCHS_PER_MONTH`, ...) are
+exported alongside the staking helpers (`summarizeLockupVaults`, `summarizeVestingVaults`,
+`vestedAtEpoch`, `epochsToMonths`).

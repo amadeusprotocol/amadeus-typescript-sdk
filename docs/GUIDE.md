@@ -376,7 +376,7 @@ console.log('Current height:', entry.header.height, 'signer:', entry.header.sign
 // Chain statistics
 const { stats } = await sdk.chain.getStats()
 console.log('Finalized height:', stats.rooted_height)
-console.log('Mempool:', stats.tx_pool_size, 'Burned:', stats.burned, 'Staked:', stats.total_locked)
+console.log('Mempool:', stats.tx_pool_size, 'Burned:', stats.burned, 'Locked:', stats.total_locked)
 
 // Protocol KPIs
 const { kpi } = await sdk.chain.getKpi()
@@ -394,6 +394,12 @@ const currentEpoch = await sdk.staking.getCurrentEpoch()
 const position = await sdk.staking.getPosition('5Kd3N...', { currentEpoch })
 console.log(`${position.totalStaked} AMA in ${position.vaultCount} vaults`)
 console.log(`Weighted APY: ${position.weightedApyPercent}%`)
+
+// Vesting grants are kept out of the staking figures above
+if (position.vesting.vaultCount > 0) {
+	console.log(`Vesting: ${position.vesting.locked} AMA locked`)
+	console.log(`Claimable now: ${position.vesting.claimable} AMA`)
+}
 ```
 
 ## Best Practices
