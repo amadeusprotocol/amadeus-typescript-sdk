@@ -5,6 +5,29 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.10.0] - 2026-12-10
+
+### Added
+
+- **Vesting grants.** Since node v1.6.7 a vesting grant is a LockupVault vault with `type: "vest"`,
+  `vest_end_epoch` and `claimed`. Parsed vaults now carry `isVesting`, `vestEndEpoch`,
+  `claimedFlat`, `vestedFlat`, `claimableFlat`, `heldFlat` and `vestMonths`.
+- **`vestedAtEpoch()`** copies the node's linear release (bigint, floor division), and
+  **`summarizeVestingVaults()`** totals an account's grants: `lockedFlat` (not vested yet),
+  `claimableFlat`, `claimedFlat` and `heldFlat`.
+- `getPosition()` returns the grants apart, in `vestingVaults` and `vesting`.
+
+### Changed
+
+- **`summarizeLockupVaults()`** and the `getPosition()` totals, `vaults` and `vaultCount` leave
+  vesting grants out. They used to count each grant as a 0% stake, which inflated the staked total
+  and pulled the average APY toward 0%. `getVaults()` still returns every vault.
+- `stakeByValidator` still counts a grant that backs a validator, as the node does.
+
+### Fixed
+
+- A non-finite `currentEpoch` now throws a `RangeError` instead of silently dropping every grant.
+
 ## [1.9.0] - 2026-11-21
 
 ### Added
