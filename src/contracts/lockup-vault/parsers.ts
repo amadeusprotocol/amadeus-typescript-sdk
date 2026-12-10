@@ -127,6 +127,13 @@ export function estimateEpochYieldFlat(totalFlat: bigint, rateBps: number): bigi
 	return (totalFlat * BigInt(rateBps)) / APY_EPOCH_DENOM
 }
 
+// At least 1 for any gradual schedule, so 0 always means "unlocks in full".
+function vestMonthsFor(startEpoch: number, endEpoch: number | null): number | null {
+	if (endEpoch === null) return null
+	if (endEpoch <= startEpoch) return 0
+	return Math.max(1, Math.round((endEpoch - startEpoch) / EPOCHS_PER_MONTH))
+}
+
 /**
  * Parse one `[key, value]` entry into a vault.
  *
@@ -203,10 +210,7 @@ export function parseLockupVaultEntry(
 		vestedFlat,
 		claimableFlat,
 		heldFlat: totalFlat - record.claimed,
-		vestMonths:
-			vestEndEpoch === null
-				? null
-				: Math.round(Math.max(0, vestEndEpoch - matureEpoch) / EPOCHS_PER_MONTH)
+		vestMonths: vestMonthsFor(matureEpoch, vestEndEpoch)
 	}
 }
 

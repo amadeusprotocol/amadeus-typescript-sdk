@@ -130,7 +130,7 @@ export interface LockupVaultEntry {
 	claimableFlat: bigint
 	/** Still in the vault: principal + accrued - claimed (atomic). */
 	heldFlat: bigint
-	/** Vesting length rounded to whole 30-day months (0 when it unlocks in full), or `null`. */
+	/** Vesting length in 30-day months, at least 1 if gradual; 0 only when it unlocks in full. */
 	vestMonths: number | null
 }
 

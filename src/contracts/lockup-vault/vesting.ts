@@ -23,9 +23,11 @@ export function vestedAtEpoch(
 	endEpoch: number,
 	epoch: number
 ): bigint {
-	if (epoch < startEpoch) return 0n
-	if (epoch >= endEpoch) return amountFlat
-	return (amountFlat * BigInt(epoch - startEpoch)) / BigInt(endEpoch - startEpoch)
+	// The node's epoch is a whole number; BigInt() would throw on a fractional one.
+	const wholeEpoch = Math.floor(epoch)
+	if (wholeEpoch < startEpoch) return 0n
+	if (wholeEpoch >= endEpoch) return amountFlat
+	return (amountFlat * BigInt(wholeEpoch - startEpoch)) / BigInt(endEpoch - startEpoch)
 }
 
 const EMPTY_VESTING_SUMMARY: VestingSummary = {

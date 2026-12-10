@@ -119,6 +119,11 @@ describe('vestedAtEpoch', () => {
 	it('stays exact above 2^53 atomic units', () => {
 		expect(vestedAtEpoch(AMOUNT_3273 * 2n, 0, 2, 1)).toBe(AMOUNT_3273)
 	})
+
+	it('floors a fractional epoch instead of throwing', () => {
+		expect(vestedAtEpoch(1_000n, 100, 200, 150.7)).toBe(500n)
+		expect(vestedAtEpoch(1_000n, 100, 200, 99.9)).toBe(0n)
+	})
 })
 
 describe('decodeLockupVaultRecord with vesting fields', () => {
@@ -159,6 +164,15 @@ describe('parseLockupVaultEntry for vesting vaults', () => {
 		expect(parseAt(VAULT_2874, 941).vestMonths).toBe(24)
 		expect(parseAt(VAULT_3273, 941).vestMonths).toBe(0)
 		expect(parseAt(VAULT_3273, 1665).claimableFlat).toBe(AMOUNT_3273)
+	})
+
+	it('keeps vestMonths 0 for unlocks-in-full only, never for a short gradual schedule', () => {
+		expect(
+			parseAt(vestVault({ mature_epoch: 100n, vest_end_epoch: 120n }), 50).vestMonths
+		).toBe(1)
+		expect(
+			parseAt(vestVault({ mature_epoch: 100n, vest_end_epoch: 100n }), 50).vestMonths
+		).toBe(0)
 	})
 
 	it('resolves vested and claimable against the reference epoch', () => {
