@@ -170,7 +170,7 @@ export interface StakingSummary {
 	annualYield: number
 	/** Earliest maturity epoch among still-locked vaults, or `null`. */
 	nextMatureEpoch: number | null
-	/** Total staked against each backing validator (Base58 → atomic). */
+	/** Total staked against each backing validator (Base58 → atomic). Excludes vesting vaults. */
 	stakeByValidator: Record<string, bigint>
 }
 

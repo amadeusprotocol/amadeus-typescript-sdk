@@ -376,7 +376,7 @@ console.log('Current height:', entry.header.height, 'signer:', entry.header.sign
 // Chain statistics
 const { stats } = await sdk.chain.getStats()
 console.log('Finalized height:', stats.rooted_height)
-console.log('Mempool:', stats.tx_pool_size, 'Burned:', stats.burned, 'Staked:', stats.total_locked)
+console.log('Mempool:', stats.tx_pool_size, 'Burned:', stats.burned, 'Locked:', stats.total_locked)
 
 // Protocol KPIs
 const { kpi } = await sdk.chain.getKpi()

@@ -7,8 +7,8 @@
  * back to the owner (`close_matured_and_sum_stakes`), and until then they keep
  * backing their validator and earning yield.
  *
- * Vesting grants share the store but are not stake: they earn nothing and back no
- * validator, so they are left out here and rolled up by `summarizeVestingVaults`.
+ * Vesting grants share the store but earn nothing, so they are left out here (even the
+ * rare one backing a validator) and rolled up by `summarizeVestingVaults`.
  */
 
 import { APY_EPOCH_DENOM, BPS_DENOM, EPOCHS_PER_YEAR } from './constants'
