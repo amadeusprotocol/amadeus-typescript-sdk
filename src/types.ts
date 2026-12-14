@@ -528,8 +528,10 @@ export interface ChainEntryHeader {
 	signer: string
 	/** Root transaction hash (Base58, optional) */
 	root_tx?: string
-	/** Root validator (Base58, optional) */
+	/** Root validator (Base58); only on headers from before it was removed */
 	root_validator?: string
+	/** Chain MMR root (Base58, optional) */
+	root_chain?: string
 }
 
 /**
@@ -863,7 +865,7 @@ export interface GetWalletTransactionsQuery {
  * Wallet history page for app-side paging; no SDK method returns it.
  */
 export interface GetWalletTransactionsResponse {
-	cursor: string
+	cursor: string | null
 	txs: Transaction[]
 }
 
