@@ -132,7 +132,7 @@ function decodePrefixPage(body: Uint8Array | ArrayBuffer): ContractStatePage {
  * Handles multiple input types:
  * - `number` — returned directly
  * - `string` — parsed as integer
- * - `Uint8Array` — first tries UTF-8 digit string, then little-endian binary
+ * - `Uint8Array` — a UTF-8 digit string if every byte is a digit, otherwise little-endian binary
  * - `null`/`undefined` — returns 0
  *
  * @param value - Raw contract state value
@@ -185,20 +185,17 @@ export function parseStateString(
 
 /**
  * Decode a Uint8Array contract state value as a number.
- * Tries UTF-8 digit string first, falls back to little-endian binary.
+ * Reads it as a UTF-8 digit string when the whole value is one, otherwise as little-endian binary.
  */
 function decodeUint8ArrayAsNumber(value: Uint8Array): number {
 	if (!value.length) return 0
 
-	// First try to interpret as UTF-8 digits
-	try {
-		const str = new TextDecoder().decode(value)
-		const parsed = parseInt(str, 10)
-		if (!isNaN(parsed)) {
-			return parsed
-		}
-	} catch {
-		// Fallthrough to binary parsing
+	// First try to interpret as UTF-8 digits. The whole value must be a digit string:
+	// parseInt reads a leading prefix, so binary bytes such as [0x34, 0x01] (308) would
+	// otherwise come back as 4.
+	const str = new TextDecoder().decode(value)
+	if (/^-?\d+$/.test(str)) {
+		return parseStateNumber(str)
 	}
 
 	// Fallback: parse as little-endian integer (u32/u64)

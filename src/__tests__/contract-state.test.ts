@@ -47,6 +47,26 @@ describe('Contract State Utilities', () => {
 			expect(parseStateNumber(new Uint8Array([0x2a, 0x00, 0x00, 0x00]))).toBe(42)
 		})
 
+		it('reads little-endian bytes whose first byte is an ASCII digit as binary', () => {
+			// 0x0134 = 308; byte 0x34 is '4', so a digit-prefix parse would return 4
+			expect(parseStateNumber(new Uint8Array([0x34, 0x01]))).toBe(308)
+			// 0x0a31 = 2609; 0x31 is '1' followed by a newline
+			expect(parseStateNumber(new Uint8Array([0x31, 0x0a]))).toBe(2609)
+			// 0x31 0x00: '1' followed by a NUL byte, i.e. 49 as little-endian u16
+			expect(parseStateNumber(new Uint8Array([0x31, 0x00]))).toBe(49)
+		})
+
+		it('reads little-endian bytes that start with whitespace or a sign as binary', () => {
+			// 0x3120 = 12576; parseInt would skip the leading space and return 1
+			expect(parseStateNumber(new Uint8Array([0x20, 0x31]))).toBe(12576)
+			// 0x352b = 13611; parseInt would read '+5' as 5
+			expect(parseStateNumber(new Uint8Array([0x2b, 0x35]))).toBe(13611)
+		})
+
+		it('returns 0 for a negative UTF-8 digit string, like the string input', () => {
+			expect(parseStateNumber(new TextEncoder().encode('-5'))).toBe(0)
+		})
+
 		it('returns 0 for empty Uint8Array', () => {
 			expect(parseStateNumber(new Uint8Array([]))).toBe(0)
 		})
