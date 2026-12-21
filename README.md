@@ -29,6 +29,10 @@ bun add @amadeus-protocol/sdk
 
 ## What's New
 
+### 1.10.1
+
+- **Dependencies**: `effect` ^3.22.6, Vitest 4, refreshed lockfile. No API changes
+
 ### 1.10.0
 
 - **Vesting grants**: LockupVault vaults of type `vest` are parsed with their schedule
