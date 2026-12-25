@@ -311,6 +311,14 @@ function encodeTerm(value: SerializableValue, out: number[]): void {
 			}
 		}
 		entries.sort((a, b) => compareBytes(a.bytes, b.bytes))
+		// Reject duplicate canonical key bytes ('a' vs Uint8Array[97], 1 vs 1n):
+		// encoding them would produce a map decode() itself rejects as
+		// map_not_canonical, and the node would reject the signed bytes.
+		for (let i = 1; i < entries.length; i++) {
+			if (compareBytes(entries[i - 1].bytes, entries[i].bytes) === 0) {
+				throw new Error('map_not_canonical: duplicate map key')
+			}
+		}
 
 		out.push(TYPE_MAP)
 		encodeVarint(entries.length, out)

@@ -245,8 +245,8 @@ export function derivationForSeed(mnemonic: string, seed: string): HdDerivation 
 export function detectInputType(input: string): 'mnemonic' | 'seed' {
 	const trimmed = input.trim()
 	const words = trimmed.split(/\s+/)
-	// BIP39 mnemonics are 12 or 24 words
-	if (words.length === 12 || words.length === 24) {
+	// BIP39 mnemonics are 12, 15, 18, 21 or 24 words
+	if ([12, 15, 18, 21, 24].includes(words.length)) {
 		// Check if all words look like English words (no numbers, no special chars)
 		const allWords = words.every((w) => /^[a-zA-Z]+$/.test(w))
 		if (allWords) return 'mnemonic'

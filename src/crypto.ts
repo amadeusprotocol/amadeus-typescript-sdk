@@ -146,7 +146,7 @@ export function derivePublicKeyFromSeedBase58(base58Seed: string): string {
  *
  * @param secretKey - 32-byte BLS secret key (big-endian)
  * @returns Base58-encoded 64-byte Amadeus seed
- * @throws Error if the key is not exactly 32 bytes
+ * @throws Error if the key is not exactly 32 bytes or the scalar is outside [1, r)
  *
  * @example
  * ```ts
@@ -156,6 +156,13 @@ export function derivePublicKeyFromSeedBase58(base58Seed: string): string {
 export function secretKeyToSeedBase58(secretKey: Uint8Array): string {
 	if (!(secretKey instanceof Uint8Array) || secretKey.length !== 32) {
 		throw new Error('Expected a 32-byte secret key')
+	}
+	// Reject scalars outside [1, r): reduce512To256LE would otherwise remap
+	// them modulo r (r + 1 silently becomes sk = 1, whose key is public).
+	let scalar = 0n
+	for (const byte of secretKey) scalar = (scalar << 8n) | BigInt(byte)
+	if (scalar === 0n || scalar >= BLS12_381_ORDER) {
+		throw new Error('Secret key scalar out of range [1, r)')
 	}
 	const seed64 = new Uint8Array(AMADEUS_SEED_BYTE_LENGTH)
 	for (let i = 0; i < 32; i++) seed64[i] = secretKey[31 - i]
