@@ -95,6 +95,24 @@ export function signUnsigned(
 	network?: NetworkType
 ): BuildTransactionResult {
 	const sk = normalizeSignerSk(signerSk)
+	// Never blind-sign a caller-supplied hash: it must be the hash of the tx
+	// being packed, and the key must belong to the tx signer. Otherwise an
+	// unsigned object built elsewhere could carry the hash of a different
+	// (e.g. larger) transaction than the one shown to the user.
+	const expectedHash = sha256(encode(unsignedTx.tx))
+	if (
+		unsignedTx.hash.length !== expectedHash.length ||
+		!unsignedTx.hash.every((byte, i) => byte === expectedHash[i])
+	) {
+		throw new Error('unsignedTx.hash does not match sha256(encode(unsignedTx.tx))')
+	}
+	const signerPk = bls.getPublicKey(sk)
+	if (
+		unsignedTx.tx.signer.length !== signerPk.length ||
+		!unsignedTx.tx.signer.every((byte, i) => byte === signerPk[i])
+	) {
+		throw new Error('signer key does not match unsignedTx.tx.signer')
+	}
 	const signature = bls.sign(unsignedTx.hash, sk, { DST: txDstForNetwork(network) })
 	return {
 		txHash: toBase58(unsignedTx.hash),

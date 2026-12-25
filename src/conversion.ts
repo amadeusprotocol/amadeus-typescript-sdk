@@ -20,7 +20,13 @@ import { AMA_TOKEN_DECIMALS, AMA_TOKEN_DECIMALS_MULTIPLIER } from './constants'
  * ```
  */
 export function fromAtomicAma(atomicAma: number | string): number {
-	const atomicAmaAmount = typeof atomicAma === 'string' ? parseFloat(atomicAma) : atomicAma
+	// Atomic units are integers: reject anything that is not a plain
+	// non-negative integer instead of parseFloat-ing a prefix of it
+	// ('1000000000garbage' used to return 1, 'abc' returned 0).
+	if (typeof atomicAma === 'string' && !/^\d+$/.test(atomicAma.trim())) {
+		throw new Error('Invalid atomic amount')
+	}
+	const atomicAmaAmount = typeof atomicAma === 'string' ? Number(atomicAma.trim()) : atomicAma
 
 	if (isNaN(atomicAmaAmount) || atomicAmaAmount === 0) {
 		return 0
@@ -30,6 +36,9 @@ export function fromAtomicAma(atomicAma: number | string): number {
 	}
 	if (atomicAmaAmount < 1) {
 		throw new Error('Value is less than 1')
+	}
+	if (!Number.isInteger(atomicAmaAmount)) {
+		throw new Error('Atomic amount must be an integer')
 	}
 	if (atomicAmaAmount > Number.MAX_SAFE_INTEGER) {
 		throw new Error('Value exceeds maximum safe integer')
