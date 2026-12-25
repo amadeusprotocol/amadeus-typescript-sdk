@@ -216,6 +216,14 @@ function encodeVarint(n: number | bigint, out: number[]): void {
 	const isNegative = value < 0n
 	if (isNegative) value = -value
 
+	// VecPack integers are i128 (see the node's vecpak.rs): a 16-byte
+	// magnitude can still exceed the range, and encoding it would produce
+	// bytes the node rejects as varint_too_large.
+	const maxMagnitude = isNegative ? 1n << 127n : (1n << 127n) - 1n
+	if (value > maxMagnitude) {
+		throw new Error('varint_too_large')
+	}
+
 	// build big-endian magnitude
 	const magBytes: number[] = []
 	while (value > 0n) {
@@ -240,6 +248,7 @@ function encodeVarint(n: number | bigint, out: number[]): void {
 }
 
 function decodeVarint(data: Uint8Array, ref: DecodeRef): bigint {
+	if (ref.offset >= data.length) throw new Error('eof')
 	const header = data[ref.offset++]
 	if (header === 0) return 0n
 	if (header === 0x80) throw new Error('noncanonical_zero')
@@ -247,9 +256,26 @@ function decodeVarint(data: Uint8Array, ref: DecodeRef): bigint {
 	const signBit = header >> 7
 	const length = header & 0x7f
 
+	// Mirror the node's vecpak.rs varint(): VecPack is canonical, so reject
+	// magnitudes over 16 bytes, truncated input, and leading zero bytes
+	// (which also covers zero/negative-zero written with a magnitude byte)
+	// instead of accepting alternate encodings of the same value.
+	if (length > 16 || data.length - ref.offset < length) {
+		throw new Error('varint')
+	}
+	if (data[ref.offset] === 0) {
+		throw new Error('varint_leading_zero')
+	}
+
 	let mag = 0n
 	for (let i = 0; i < length; i++) {
 		mag = (mag << 8n) | BigInt(data[ref.offset++])
+	}
+
+	// Integers are i128: positive magnitudes cap at 2^127 - 1, negative at 2^127.
+	const maxMagnitude = signBit === 1 ? 1n << 127n : (1n << 127n) - 1n
+	if (mag > maxMagnitude) {
+		throw new Error('varint_too_large')
 	}
 
 	if (signBit === 1) {

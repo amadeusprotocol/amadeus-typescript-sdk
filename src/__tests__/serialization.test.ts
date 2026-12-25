@@ -250,6 +250,62 @@ describe('Serialization (VecPack)', () => {
 		})
 	})
 
+	describe('canonical varint decoding', () => {
+		// VecPack is canonical and the node (vecpak.rs) rejects alternate
+		// encodings of the same integer; decode() must agree.
+		it('rejects a leading-zero magnitude', () => {
+			expect(() => decode(new Uint8Array([0x03, 0x02, 0x00, 0x01]))).toThrow(
+				'varint_leading_zero'
+			)
+		})
+
+		it('rejects zero and negative zero written with a magnitude byte', () => {
+			expect(() => decode(new Uint8Array([0x03, 0x01, 0x00]))).toThrow('varint_leading_zero')
+			expect(() => decode(new Uint8Array([0x03, 0x81, 0x00]))).toThrow('varint_leading_zero')
+			expect(() => decode(new Uint8Array([0x03, 0x80]))).toThrow('noncanonical_zero')
+		})
+
+		it('rejects magnitudes longer than 16 bytes', () => {
+			const bytes = new Uint8Array([0x03, 0x11, 0x01, ...new Array(16).fill(0)])
+			expect(() => decode(bytes)).toThrow('varint')
+		})
+
+		it('rejects magnitudes outside the i128 range', () => {
+			// 2^127 positive and -(2^127 + 1) both fit in 16 bytes but exceed i128.
+			const tooLargePositive = new Uint8Array([0x03, 0x10, 0x80, ...new Array(15).fill(0)])
+			const tooLargeNegative = new Uint8Array([
+				0x03,
+				0x90,
+				0x80,
+				...new Array(14).fill(0),
+				0x01
+			])
+			expect(() => decode(tooLargePositive)).toThrow('varint_too_large')
+			expect(() => decode(tooLargeNegative)).toThrow('varint_too_large')
+			expect(() => encode(1n << 127n)).toThrow('varint_too_large')
+			expect(() => encode(-((1n << 127n) + 1n))).toThrow('varint_too_large')
+		})
+
+		it('round-trips the i128 boundaries', () => {
+			const max = (1n << 127n) - 1n
+			const min = -(1n << 127n)
+			expect(decode(encode(max))).toBe(max)
+			expect(decode(encode(min))).toBe(min)
+		})
+
+		it('rejects non-canonical length prefixes', () => {
+			// List of one null, with the length 1 written as [0x02, 0x00, 0x01].
+			expect(() => decode(new Uint8Array([0x06, 0x02, 0x00, 0x01, 0x00]))).toThrow(
+				'varint_leading_zero'
+			)
+		})
+
+		it('rejects truncated varints with a decode error', () => {
+			expect(() => decode(new Uint8Array([0x03, 0x02, 0x01]))).toThrow('varint')
+			expect(() => decode(new Uint8Array([0x03]))).toThrow('eof')
+		})
+	})
+
 	describe('decodeContractState', () => {
 		it('decodes a map of binary key-value pairs', () => {
 			const map = new Map<SerializableValue, SerializableValue>([
