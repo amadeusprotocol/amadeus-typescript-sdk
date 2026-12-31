@@ -194,6 +194,40 @@ describe('API Modules', () => {
 
 			await expect(api.getScore('invalid!')).rejects.toThrow()
 		})
+
+		it('encodes Uint8Array solution hash as Base58 in getSolInEpoch', async () => {
+			const api = new EpochAPI(mockClient)
+			const hashBytes = new Uint8Array([1, 2, 3, 250])
+			vi.mocked(mockClient.get).mockResolvedValueOnce({ sol: {} })
+
+			await api.getSolInEpoch(5, hashBytes)
+
+			expect(mockClient.get).toHaveBeenCalledWith(
+				`/api/epoch/sol_in_epoch/5/${toBase58(hashBytes)}`
+			)
+		})
+
+		it('accepts a valid Base58 string solution hash in getSolInEpoch', async () => {
+			const api = new EpochAPI(mockClient)
+			const hash = toBase58(new Uint8Array([1, 2, 3, 250]))
+			vi.mocked(mockClient.get).mockResolvedValueOnce({ sol: {} })
+
+			await api.getSolInEpoch(5, hash)
+
+			expect(mockClient.get).toHaveBeenCalledWith(`/api/epoch/sol_in_epoch/5/${hash}`)
+		})
+
+		it('rejects empty Uint8Array and invalid or path-escaping string hashes in getSolInEpoch', async () => {
+			const api = new EpochAPI(mockClient)
+
+			await expect(api.getSolInEpoch(5, new Uint8Array())).rejects.toThrow(AmadeusSDKError)
+			await expect(api.getSolInEpoch(5, '')).rejects.toThrow(AmadeusSDKError)
+			await expect(api.getSolInEpoch(5, '../../chain/tip?x=1#y')).rejects.toThrow(
+				AmadeusSDKError
+			)
+			await expect(api.getSolInEpoch(5, 'invalid0OIl!')).rejects.toThrow(AmadeusSDKError)
+			expect(mockClient.get).not.toHaveBeenCalled()
+		})
 	})
 
 	describe('PeerAPI', () => {
