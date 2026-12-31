@@ -6,7 +6,9 @@
 
 import type { AmadeusClient } from '../client'
 import type { EpochScore, GetEmissionAddressResponse, GetSolInEpochResponse } from '../types'
-import { Base58PublicKeySchema } from '../schemas'
+import { AmadeusSDKError } from '../types'
+import { toBase58 } from '../encoding'
+import { Base58HashSchema, Base58PublicKeySchema } from '../schemas'
 import { Schema } from 'effect'
 import { validate } from '../validation'
 
@@ -75,12 +77,18 @@ export class EpochAPI {
 	): Promise<GetSolInEpochResponse> {
 		validate(Schema.NonNegativeInt, epoch)
 
-		if (!solHash) {
-			throw new Error('Solution hash is required')
+		if (solHash instanceof Uint8Array) {
+			if (solHash.length === 0) {
+				throw new AmadeusSDKError('Solution hash cannot be empty')
+			}
+			const hash = toBase58(solHash)
+			return this.client.get<GetSolInEpochResponse>(
+				`/api/epoch/sol_in_epoch/${epoch}/${hash}`
+			)
 		}
 
-		const hash = typeof solHash === 'string' ? solHash : solHash.toString()
-		return this.client.get<GetSolInEpochResponse>(`/api/epoch/sol_in_epoch/${epoch}/${hash}`)
+		validate(Base58HashSchema, solHash)
+		return this.client.get<GetSolInEpochResponse>(`/api/epoch/sol_in_epoch/${epoch}/${solHash}`)
 	}
 
 	/**
